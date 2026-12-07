@@ -21,7 +21,7 @@ FONT = "Microsoft YaHei UI"
 class GameAssistant:
     def __init__(self, root):
         self.root = root
-        root.title("游伴 · AI 游戏助手")
+        root.title("TacticPulse · AI 游戏助手")
         root.geometry("720x760")
         root.minsize(550, 590)
         root.configure(bg=BG, padx=20, pady=16)
@@ -55,7 +55,7 @@ class GameAssistant:
 
         top = ttk.Frame(root)
         top.grid(row=0, sticky="ew", pady=(0, 12))
-        ttk.Label(top, text="游伴", style="Title.TLabel").pack(side="left")
+        ttk.Label(top, text="TacticPulse", style="Title.TLabel").pack(side="left")
         ttk.Button(top, text="新对话", command=self.new_session).pack(side="right")
         ttk.Checkbutton(top, text="窗口置顶", variable=self.pinned,
                         command=lambda: root.attributes("-topmost", self.pinned.get())).pack(side="right", padx=8)
@@ -191,7 +191,7 @@ class GameAssistant:
                 else:
                     question = self.pending
                     self.append("你" + (" · 已附截图" if self.image else ""), question)
-                    self.append("游伴", value)
+                    self.append("TacticPulse", value)
                     # Keep only text for follow-ups; screenshot bytes belong to this turn.
                     self.history.extend([{"role": "user", "content": question},
                                          {"role": "assistant", "content": value}])

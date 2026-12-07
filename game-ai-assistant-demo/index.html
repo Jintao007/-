@@ -1,0 +1,212 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>TacticPulse · 游戏 AI 对局实时助手 Demo</title>
+  <link rel="stylesheet" href="styles.css" />
+</head>
+<body>
+  <header class="topbar">
+    <div class="brand">
+      <div class="brand-badge" aria-hidden="true">TP</div>
+      <div>
+        <h1>TacticPulse <span class="tag">游戏 AI 助手原型</span></h1>
+        <p class="subtitle">场景结构化解析 × 领域知识库 RAG × 极简 HUD 实时决策 × 评测闭环</p>
+      </div>
+    </div>
+    <div class="topbar-actions">
+      <div class="mode-pill" id="engineStatusPill">引擎：本地领域规则 + 启发式推理（零配置）</div>
+      <button class="btn btn-secondary" id="toggleHudBtn">切换 HUD 浮窗预览</button>
+      <button class="btn btn-primary" id="openSettingsBtn">接入大模型 API</button>
+    </div>
+  </header>
+
+  <main class="layout">
+    <!-- 左侧：对局输入与场景解析 -->
+    <section class="panel input-panel">
+      <div class="panel-header">
+        <h2>1. 对局场景采集与结构化</h2>
+        <span class="badge-muted">输入层</span>
+      </div>
+
+      <div class="preset-bar">
+        <label>快速体验场景：</label>
+        <div class="preset-buttons" id="presetButtons"></div>
+      </div>
+
+      <div class="form-grid">
+        <div class="field">
+          <label for="gameType">游戏类型</label>
+          <select id="gameType">
+            <option value="MOBA">MOBA（王者荣耀 / LOL 类）</option>
+            <option value="FPS">FPS（无畏契约 / CS 类）</option>
+          </select>
+        </div>
+        <div class="field">
+          <label for="roleInput">己方角色 / 定位</label>
+          <input id="roleInput" type="text" placeholder="例如：发育路射手 / 一突位" />
+        </div>
+        <div class="field">
+          <label for="phaseInput">对局阶段</label>
+          <input id="phaseInput" type="text" placeholder="例如：后期 16 分钟 / 半起局" />
+        </div>
+        <div class="field">
+          <label for="economyInput">经济 / 资源差（正数为顺风）</label>
+          <input id="economyInput" type="number" step="100" placeholder="-4200" />
+        </div>
+      </div>
+
+      <div class="field">
+        <label for="enemiesInput">敌方核心威胁（逗号分隔）</label>
+        <input id="enemiesInput" type="text" placeholder="例如：高爆发刺客, 强开团坦克, 回复型战士" />
+      </div>
+
+      <div class="field">
+        <label for="userNoteInput">玩家即时语音 / 问题描述（支持口语输入）</label>
+        <textarea id="userNoteInput" rows="2" placeholder="例如：对面刺客一直绕后，我方经济落后，下一步怎么打？"></textarea>
+      </div>
+
+      <div class="upload-box">
+        <div class="upload-header">
+          <span>对局视觉采集（截图 / 仿真 ROI）</span>
+          <div class="upload-actions">
+            <button type="button" class="btn btn-mini" id="mockFrameBtn">仿真战局帧</button>
+            <label class="btn btn-mini" for="screenshotInput">上传截图</label>
+            <input id="screenshotInput" type="file" accept="image/*" hidden />
+          </div>
+        </div>
+        <div id="screenshotPreviewWrap" class="screenshot-preview empty">
+          <span>尚未加载画面：当前使用场景标签「<em id="screenshotTagText">-</em>」</span>
+        </div>
+      </div>
+
+      <div class="action-row">
+        <button class="btn btn-analyze" id="analyzeBtn">
+          <span>生成实时战术建议</span>
+          <span class="shortcut-hint">结构化检索 + 决策生成</span>
+        </button>
+        <button type="button" class="btn btn-secondary btn-event" id="simEventBtn" title="模拟对局突发事件主动提醒">
+          突发事件
+        </button>
+      </div>
+    </section>
+
+    <!-- 中间：实时决策输出 & HUD 预览 -->
+    <section class="panel output-panel">
+      <div class="panel-header">
+        <h2>2. 实时战术建议（防套壳冗余设计）</h2>
+        <div class="telemetry">
+          <span id="latencyBadge" class="badge-green">耗时: -- ms</span>
+          <button class="btn btn-mini" id="speakBtn" title="语音播报一句话指挥">语音播报</button>
+        </div>
+      </div>
+
+      <!-- 极简 HUD 悬浮窗预览 -->
+      <div class="hud-overlay-card" id="hudOverlayCard">
+        <div class="hud-top">
+          <span class="hud-dot"></span>
+          <span class="hud-title">TacticPulse · 对局 HUD</span>
+          <span class="hud-tag" id="hudStatusTag">待分析</span>
+        </div>
+        <div class="hud-command" id="hudCommand">点击左侧「生成实时战术建议」，体验对局内低干扰指挥。</div>
+        <div class="hud-subrow">
+          <div><span class="label-chip">装备/经济</span> <span id="hudBuild">-</span></div>
+          <div><span class="label-chip warn">风险预警</span> <span id="hudRisk">-</span></div>
+        </div>
+      </div>
+
+      <!-- 详细结构化依据（默认可折叠/展开看逻辑） -->
+      <div class="detail-grid" id="detailGrid">
+        <div class="detail-card">
+          <h3>核心行动清单（接下来 30~60 秒）</h3>
+          <ul id="actionList" class="clean-list">
+            <li class="muted">等待生成分析结果...</li>
+          </ul>
+        </div>
+
+        <div class="detail-card">
+          <h3>底层推理依据 & 命中领域规则</h3>
+          <div id="kbHits" class="kb-hits">
+            <span class="muted">生成后将展示检索命中的游戏规则条目，避免 AI 凭空编造。</span>
+          </div>
+        </div>
+      </div>
+
+      <!-- PM 视角：Prompt 透明化与数据反馈闭环 -->
+      <div class="pm-console">
+        <div class="pm-header">
+          <h3>3. 产品评测与反馈闭环（PM / Agent 调试台）</h3>
+          <div class="feedback-actions">
+            <button class="btn btn-mini" id="runEvalBtn">一键跑 5 项回归评测</button>
+            <button class="btn btn-mini good" id="thumbUpBtn">有用 +1</button>
+            <button class="btn btn-mini bad" id="thumbDownBtn">误判 / 泛泛而谈</button>
+          </div>
+        </div>
+
+        <div id="evalResultBanner" class="eval-banner hidden"></div>
+
+        <div class="metrics-row">
+          <div class="metric-box">
+            <span class="m-label">累计调用</span>
+            <strong id="statTotal">0</strong>
+          </div>
+          <div class="metric-box">
+            <span class="m-label">建议采纳率</span>
+            <strong id="statAcceptRate">--%</strong>
+          </div>
+          <div class="metric-box">
+            <span class="m-label">平均延迟</span>
+            <strong id="statAvgLatency">-- ms</strong>
+          </div>
+          <div class="metric-box">
+            <span class="m-label">Bad Case 记录</span>
+            <strong id="statBadCases">0</strong>
+          </div>
+        </div>
+
+        <details class="prompt-inspector">
+          <summary>查看结构化状态 JSON 与注入 Prompt（验证非套壳对话）</summary>
+          <pre id="promptPreview">尚未生成调用记录。</pre>
+        </details>
+
+        <div class="badcase-log" id="badCaseLog">
+          <span class="muted">暂无 Bad Case；点击「误判」可自动记录当前场景快照用于迭代规则与 Prompt。</span>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <!-- API 设置弹窗 -->
+  <div class="modal-backdrop hidden" id="settingsModal">
+    <div class="modal">
+      <div class="modal-header">
+        <h3>接入真实大模型 API（可选）</h3>
+        <button class="btn-close" id="closeSettingsBtn">×</button>
+      </div>
+      <p class="modal-desc">
+        默认采用「本地领域规则 + 启发式引擎」零配置运行。若填入 OpenAI 兼容接口（如 DeepSeek / OpenAI / Qwen），系统会把<strong>结构化局势 + 检索到的领域规则</strong>注入 Prompt 进行真实推理（含截图多模态）。
+      </p>
+      <div class="field">
+        <label for="apiBaseUrl">API Base URL</label>
+        <input id="apiBaseUrl" type="text" value="https://api.openai.com/v1" />
+      </div>
+      <div class="field">
+        <label for="apiModel">Model 名称</label>
+        <input id="apiModel" type="text" value="gpt-4o-mini" />
+      </div>
+      <div class="field">
+        <label for="apiKey">API Key（仅在本页暂存，调用时发送至所填服务）</label>
+        <input id="apiKey" type="password" placeholder="sk-..." />
+      </div>
+      <div class="modal-footer">
+        <button class="btn btn-secondary" id="clearApiBtn">切回本地零配置模式</button>
+        <button class="btn btn-primary" id="saveApiBtn">保存并启用 API 模式</button>
+      </div>
+    </div>
+  </div>
+
+  <script src="knowledge-base.js"></script>
+  <script src="app.js"></script>
+</body>
+</html>
